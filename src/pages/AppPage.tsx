@@ -9,6 +9,7 @@ import { translateOfflineTranslator } from "../data/appPages/translateOfflineTra
 import { paperscan } from "../data/appPages/paperscan";
 import { extractAudioNow } from "../data/appPages/extractAudioNow";
 import { audioEditor } from "../data/appPages/audioEditor";
+import { convertEverything } from "../data/appPages/convertEverything";
 import AppPage from "../components/AppPage";
 import SEO from "../components/SEO";
 
@@ -22,6 +23,7 @@ const appPageDataMap: Record<string, typeof workHoursTracker> = {
   paperscan: paperscan,
   "extract-audio-now": extractAudioNow,
   "audio-editor": audioEditor,
+  "convert-everything": convertEverything,
 };
 
 export default function AppPageRoute() {
