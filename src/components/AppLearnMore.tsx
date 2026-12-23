@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { App } from "../data/apps";
+import { isWebApp, webCta } from "../data/appCta";
 import { getSectionLabels, SECTION_IDS } from "../data/sectionLabels";
 import AppModal from "./AppModal";
 
@@ -25,6 +26,8 @@ const qrIcon =
 export default function AppLearnMore({ app, lang }: AppLearnMoreProps) {
   const [showQR, setShowQR] = useState(false);
   const t = getSectionLabels(lang);
+  const isWeb = isWebApp(app);
+  const web = webCta[lang] || webCta["en"];
 
   const cardClass =
     "group flex items-start gap-4 p-5 bg-card rounded-2xl border border-white/10 hover:border-primary/50 hover:-translate-y-0.5 transition-all duration-300 text-left w-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
@@ -41,31 +44,64 @@ export default function AppLearnMore({ app, lang }: AppLearnMoreProps) {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <button onClick={() => setShowQR(true)} className={cardClass}>
-              <span className="w-11 h-11 rounded-xl bg-gradient-to-br from-primary/20 to-accent/20 flex items-center justify-center flex-shrink-0">
-                <svg
-                  className="w-5 h-5 text-primary"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d={qrIcon}
-                  />
-                </svg>
-              </span>
-              <span className="min-w-0">
-                <span className="block font-heading font-semibold text-white group-hover:text-primary transition-colors">
-                  {t.downloadQR}
+            {isWeb ? (
+              <a
+                href={app.websiteUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={cardClass}
+              >
+                <span className="w-11 h-11 rounded-xl bg-gradient-to-br from-primary/20 to-accent/20 flex items-center justify-center flex-shrink-0">
+                  <svg
+                    className="w-5 h-5 text-primary"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M12 21a9 9 0 100-18 9 9 0 000 18zm0 0c2.21 0 4-4.03 4-9s-1.79-9-4-9-4 4.03-4 9 1.79 9 4 9z"
+                    />
+                  </svg>
                 </span>
-                <span className="block text-sm text-gray-400 mt-0.5">
-                  {t.downloadQRDesc}
+                <span className="min-w-0">
+                  <span className="block font-heading font-semibold text-white group-hover:text-primary transition-colors">
+                    {web.openSite}
+                  </span>
+                  <span className="block text-sm text-gray-400 mt-0.5">
+                    {web.openSiteDesc}
+                  </span>
                 </span>
-              </span>
-            </button>
+              </a>
+            ) : (
+              <button onClick={() => setShowQR(true)} className={cardClass}>
+                <span className="w-11 h-11 rounded-xl bg-gradient-to-br from-primary/20 to-accent/20 flex items-center justify-center flex-shrink-0">
+                  <svg
+                    className="w-5 h-5 text-primary"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d={qrIcon}
+                    />
+                  </svg>
+                </span>
+                <span className="min-w-0">
+                  <span className="block font-heading font-semibold text-white group-hover:text-primary transition-colors">
+                    {t.downloadQR}
+                  </span>
+                  <span className="block text-sm text-gray-400 mt-0.5">
+                    {t.downloadQRDesc}
+                  </span>
+                </span>
+              </button>
+            )}
 
             {SECTION_IDS.filter((section) => section !== "about").map(
               (section) => {

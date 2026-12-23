@@ -78,6 +78,7 @@ export default function AppSectionPage() {
           appId={appId}
           appName={appName}
           appStoreUrl={app.appStoreUrl}
+          websiteUrl={app.websiteUrl}
           // Indexable with a canonical pointing at the authoritative external
           // URL. noindex must never be mixed with a cross-domain canonical -
           // Google would not consolidate signals on a noindex page.
@@ -138,6 +139,7 @@ export default function AppSectionPage() {
           appId={appId}
           appName={appName}
           appStoreUrl={app.appStoreUrl}
+          websiteUrl={app.websiteUrl}
           canonicalUrl={nativeCanonicalUrl}
           hreflangLangs={nativeLangs}
         />
@@ -161,6 +163,7 @@ export default function AppSectionPage() {
           appId={appId}
           appName={appName}
           appStoreUrl={app.appStoreUrl}
+          websiteUrl={app.websiteUrl}
           canonicalUrl={nativeCanonicalUrl}
           hreflangLangs={nativeLangs}
         />
@@ -179,6 +182,7 @@ export default function AppSectionPage() {
           appId={appId}
           appName={appName}
           appStoreUrl={app.appStoreUrl}
+          websiteUrl={app.websiteUrl}
           canonicalUrl={nativeCanonicalUrl}
           hreflangLangs={nativeLangs}
         />
@@ -197,6 +201,7 @@ export default function AppSectionPage() {
           appId={appId}
           appName={appName}
           appStoreUrl={app.appStoreUrl}
+          websiteUrl={app.websiteUrl}
           canonicalUrl={nativeCanonicalUrl}
           hreflangLangs={nativeLangs}
         />
@@ -230,6 +235,7 @@ export default function AppSectionPage() {
           appId={appId}
           appName={appName}
           appStoreUrl={app.appStoreUrl}
+          websiteUrl={app.websiteUrl}
           canonicalUrl={
             listNativeLangs.includes(lang)
               ? undefined
@@ -255,6 +261,7 @@ export default function AppSectionPage() {
         appId={appId}
         appName={appName}
         appStoreUrl={app.appStoreUrl}
+        websiteUrl={app.websiteUrl}
         noIndex
       />
       <SectionPlaceholder app={app} lang={lang} section={section} />

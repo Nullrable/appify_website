@@ -10,6 +10,7 @@ import { paperscan } from "../data/appPages/paperscan";
 import { extractAudioNow } from "../data/appPages/extractAudioNow";
 import { audioEditor } from "../data/appPages/audioEditor";
 import { convertEverything } from "../data/appPages/convertEverything";
+import { promoStudio } from "../data/appPages/promoStudio";
 import AppPage from "../components/AppPage";
 import SEO from "../components/SEO";
 
@@ -24,6 +25,7 @@ const appPageDataMap: Record<string, typeof workHoursTracker> = {
   "extract-audio-now": extractAudioNow,
   "audio-editor": audioEditor,
   "convert-everything": convertEverything,
+  "promo-studio": promoStudio,
 };
 
 export default function AppPageRoute() {
@@ -57,10 +59,6 @@ export default function AppPageRoute() {
 
   const localizedTitle = `${app.name[lang] || app.name["en"]} - Appify`;
   const localizedDescription = app.description[lang] || app.description["en"];
-  const localizedFaqs = pageData.faqs.map((f) => ({
-    question: f.question[lang] || f.question["en"],
-    answer: f.answer[lang] || f.answer["en"],
-  }));
 
   return (
     <>
@@ -71,7 +69,7 @@ export default function AppPageRoute() {
         appId={appId}
         appName={app.name[lang] || app.name["en"]}
         appStoreUrl={app.appStoreUrl}
-        faqs={localizedFaqs}
+        websiteUrl={app.websiteUrl}
       />
       <AppPage app={app} pageData={pageData} lang={lang} />
     </>

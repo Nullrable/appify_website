@@ -1,9 +1,17 @@
+import { promoStudioDescriptions } from "./appPages/locales/index";
+
 export interface App {
   id: string;
   name: Record<string, string>;
   description: Record<string, string>;
   appStoreUrl: string;
   iconPath: string;
+  /**
+   * The product's own website, for products that run in the browser instead
+   * of the App Store. When this is set, the download buttons and the QR code
+   * are replaced by a "visit the site" call to action.
+   */
+  websiteUrl?: string;
   /**
    * Sections hosted on another domain. When a section id appears here, the
    * in-project route redirects to the external URL instead of rendering
@@ -417,8 +425,41 @@ export const apps: App[] = [
       ru: "Full-format converter for iOS. Convert images, videos, audio, PDF, archives, subtitles and data files with 50+ on-device tools. Your files are processed on your phone — no upload required.",
       th: "Full-format converter for iOS. Convert images, videos, audio, PDF, archives, subtitles and data files with 50+ on-device tools. Your files are processed on your phone — no upload required.",
     },
-    appStoreUrl: "https://apps.apple.com/us/app/formatly-convert-all/id6848555850",
+    appStoreUrl:
+      "https://apps.apple.com/us/app/formatly-convert-all/id6848555850",
     iconPath: "/icons/convert-everything.png",
+  },
+  {
+    id: "promo-studio",
+    name: {
+      en: "Promo Studio",
+      zh: "Promo Studio",
+      "zh-TW": "Promo Studio",
+      ja: "Promo Studio",
+      ko: "Promo Studio",
+      vi: "Promo Studio",
+      id: "Promo Studio",
+      ar: "Promo Studio",
+      fr: "Promo Studio",
+      de: "Promo Studio",
+      es: "Promo Studio",
+      pt: "Promo Studio",
+      it: "Promo Studio",
+      ru: "Promo Studio",
+      th: "Promo Studio",
+    },
+    description: {
+      en: "Make promo videos and App Store screenshots in your browser. 8 short-film designs, 13 screenshot sets, 14 exact export sizes, and no uploads.",
+      zh: "在浏览器里做宣传短片和应用商店截图。8 款短片设计、13 套截图模板、14 个精确导出尺寸，素材全程留在本机。",
+      ...promoStudioDescriptions,
+    },
+    appStoreUrl: "https://promozyra.com/",
+    iconPath: "/icons/promo-studio.png",
+    websiteUrl: "https://promozyra.com/",
+    externalLinks: {
+      terms: "https://promozyra.com/terms",
+      privacy: "https://promozyra.com/privacy",
+    },
   },
 ];
 
