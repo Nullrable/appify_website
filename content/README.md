@@ -19,7 +19,7 @@ Terms and Privacy are **per-App** (App Store review requires each App to declare
 
 ## App IDs
 
-`work-hours-tracker`, `image-to-pdf`, `image-converter`, `money-tracker`, `cleanphoto`, `convert-everything`
+`work-hours-tracker`, `image-to-pdf`, `image-converter`, `money-tracker`, `cleanphoto`, `convert-everything`, `promo-studio`
 
 Must match the `id` field in `src/data/apps.ts`.
 
