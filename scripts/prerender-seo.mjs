@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -109,20 +110,41 @@ function langToOgLocale(lang) {
   return localeMap[lang] || 'en_US';
 }
 
+// Loaded from src/data/appSchema.ts and src/data/appCta.ts when the SEO data
+// is read. The browser bundle imports the same two modules, so the schema and
+// the wording the pre-renderer writes cannot drift from what the page ships.
+let sharedSchema = null;
+let sharedWebCta = {};
+
 function getAppCategory(appId) {
-  const categories = {
-    'work-hours-tracker': 'ProductivityApplication',
-    'money-tracker': 'FinanceApplication',
-    'image-to-pdf': 'UtilityApplication',
-    'image-converter': 'UtilityApplication',
-    'cleanphoto': 'UtilityApplication',
-    'translate-offline-translator': 'UtilityApplication',
-    'paperscan': 'UtilityApplication',
-  };
-  return categories[appId] || 'ProductivityApplication';
+  return sharedSchema ? sharedSchema.category(appId) : 'ProductivityApplication';
 }
 
-async function transpileToTempModule(tempDir, inputFile) {
+function getOperatingSystem(isWebProduct) {
+  return sharedSchema
+    ? sharedSchema.operatingSystem(isWebProduct)
+    : (isWebProduct ? 'Web' : 'iOS');
+}
+
+/** The call to action for a product that is opened in a browser. */
+function webVisitText(lang) {
+  return sharedWebCta[lang]?.visitSite ?? sharedWebCta.en?.visitSite ?? 'Visit site';
+}
+
+/**
+ * Transpiles a TypeScript file into the temp directory and follows its
+ * relative imports, so a module that pulls in a sibling file still resolves
+ * once the temp copy is imported. The temp tree mirrors the project tree,
+ * which keeps every relative specifier valid.
+ */
+async function transpileToTempModule(tempDir, inputFile, seen = new Set()) {
+  const relativePath = path
+    .relative(PROJECT_ROOT, inputFile)
+    .replace(/\.tsx?$/, '.mjs');
+  const outPath = path.join(tempDir, relativePath);
+  if (seen.has(outPath)) return outPath;
+  seen.add(outPath);
+
   const inputCode = await fs.readFile(inputFile, 'utf8');
   const output = ts.transpileModule(inputCode, {
     compilerOptions: {
@@ -133,28 +155,74 @@ async function transpileToTempModule(tempDir, inputFile) {
     fileName: inputFile,
   });
 
-  const fileBase = path.basename(inputFile).replace(/\.tsx?$/, '.mjs');
-  const outPath = path.join(tempDir, fileBase);
-  await fs.writeFile(outPath, output.outputText, 'utf8');
+  await fs.mkdir(path.dirname(outPath), { recursive: true });
+
+  // Node's ESM loader needs an explicit file extension, so every relative
+  // specifier is rewritten to point at the transpiled sibling.
+  let code = output.outputText;
+  const specifiers = [...code.matchAll(/from\s+['"](\.[^'"]+)['"]/g)].map(
+    (match) => match[1],
+  );
+  for (const specifier of specifiers) {
+    const resolved = path.resolve(path.dirname(inputFile), specifier);
+    const candidates = [
+      `${resolved}.ts`,
+      `${resolved}.tsx`,
+      path.join(resolved, 'index.ts'),
+      path.join(resolved, 'index.tsx'),
+    ];
+    const target = candidates.find((candidate) => fsSync.existsSync(candidate));
+    if (!target) continue;
+
+    const targetRel = path
+      .relative(PROJECT_ROOT, target)
+      .replace(/\.tsx?$/, '.mjs');
+    const targetOut = path
+      .relative(path.dirname(relativePath), targetRel)
+      .split(path.sep)
+      .join('/');
+    const rewritten = targetOut.startsWith('.') ? targetOut : `./${targetOut}`;
+    code = code.split(`'${specifier}'`).join(`'${rewritten}'`);
+    code = code.split(`"${specifier}"`).join(`"${rewritten}"`);
+
+    await transpileToTempModule(tempDir, target, seen);
+  }
+
+  await fs.writeFile(outPath, code, 'utf8');
+
   return outPath;
 }
 
 async function loadSeoData() {
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'appify-seo-'));
-  const appsModPath = await transpileToTempModule(tempDir, path.join(PROJECT_ROOT, 'src/data/apps.ts'));
-  const seoModPath = await transpileToTempModule(tempDir, path.join(PROJECT_ROOT, 'src/data/seo.ts'));
-  const sectionModPath = await transpileToTempModule(tempDir, path.join(PROJECT_ROOT, 'src/data/sectionLabels.ts'));
-  const longDescModPath = await transpileToTempModule(tempDir, path.join(PROJECT_ROOT, 'src/data/longDescriptions.ts'));
+  // One shared set: a module reached from two roots is written only once.
+  const transpiled = new Set();
+  const appsModPath = await transpileToTempModule(tempDir, path.join(PROJECT_ROOT, 'src/data/apps.ts'), transpiled);
+  const seoModPath = await transpileToTempModule(tempDir, path.join(PROJECT_ROOT, 'src/data/seo.ts'), transpiled);
+  const sectionModPath = await transpileToTempModule(tempDir, path.join(PROJECT_ROOT, 'src/data/sectionLabels.ts'), transpiled);
+  const longDescModPath = await transpileToTempModule(tempDir, path.join(PROJECT_ROOT, 'src/data/longDescriptions.ts'), transpiled);
+  // The browser bundle and this script have to describe an app the same way,
+  // so the category and the call-to-action wording come from one module.
+  const appSchemaModPath = await transpileToTempModule(tempDir, path.join(PROJECT_ROOT, 'src/data/appSchema.ts'), transpiled);
+  const appCtaModPath = await transpileToTempModule(tempDir, path.join(PROJECT_ROOT, 'src/data/appCta.ts'), transpiled);
 
   // src/generated/content.ts is emitted by `npm run content`. The build pipeline
   // guarantees it exists before prerender runs.
-  const contentModPath = await transpileToTempModule(tempDir, path.join(PROJECT_ROOT, 'src/generated/content.ts'));
+  const contentModPath = await transpileToTempModule(tempDir, path.join(PROJECT_ROOT, 'src/generated/content.ts'), transpiled);
 
   const appsMod = await import(pathToFileURL(appsModPath).href);
   const seoMod = await import(pathToFileURL(seoModPath).href);
   const sectionMod = await import(pathToFileURL(sectionModPath).href);
   const longDescMod = await import(pathToFileURL(longDescModPath).href);
   const contentMod = await import(pathToFileURL(contentModPath).href);
+  const appSchemaMod = await import(pathToFileURL(appSchemaModPath).href);
+  const appCtaMod = await import(pathToFileURL(appCtaModPath).href);
+
+  sharedSchema = {
+    category: appSchemaMod.appCategory,
+    operatingSystem: appSchemaMod.appOperatingSystem,
+  };
+  sharedWebCta = appCtaMod.webCta ?? {};
 
   const appPagesDir = path.join(PROJECT_ROOT, 'src/data/appPages');
   const appPages = new Map();
@@ -165,7 +233,7 @@ async function loadSeoData() {
     if (entry === 'types.ts') continue;
 
     const input = path.join(appPagesDir, entry);
-    const out = await transpileToTempModule(tempDir, input);
+    const out = await transpileToTempModule(tempDir, input, transpiled);
     const mod = await import(pathToFileURL(out).href);
 
     const pageData = Object.values(mod).find(
@@ -183,6 +251,9 @@ async function loadSeoData() {
     hreflangConfig: seoMod.hreflangConfig ?? [],
     sectionLabels: sectionMod.sectionLabels ?? {},
     longDescriptions: longDescMod.longDescriptions ?? {},
+    appCategory: appSchemaMod.appCategory,
+    appOperatingSystem: appSchemaMod.appOperatingSystem,
+    webCta: appCtaMod.webCta ?? {},
     contentEntries: contentMod.contentEntries ?? [],
     getContent: contentMod.getContent,
     listContentSlugs: contentMod.listContentSlugs,
@@ -233,6 +304,17 @@ function buildOgLocaleAlternates(langs, currentLang) {
     .map((lang) => langToOgLocale(lang));
 }
 
+// The schemas the client-side SEO component rewrites. Everything else
+// (FAQPage, WebPage, Article) only exists in the pre-rendered HTML.
+function jsonLdMarker(schemaType, appId) {
+  if (schemaType === 'WebSite') return 'data-website-schema';
+  if (schemaType === 'Organization') return 'data-organization-schema';
+  // On the home page the client writes no app schema, so the pre-rendered
+  // ones for every app have to survive the hydration.
+  if (schemaType === 'SoftwareApplication' && appId) return 'data-app-detail-page';
+  return null;
+}
+
 function buildJsonLdScripts({ siteOrigin, lang, appId, app, pageData, canonicalUrl }) {
   const scripts = [];
 
@@ -265,8 +347,8 @@ function buildJsonLdScripts({ siteOrigin, lang, appId, app, pageData, canonicalU
       url: canonicalUrl,
       image: app.ogImage,
       applicationCategory: getAppCategory(appId),
-      operatingSystem: 'iOS',
-      downloadUrl: app.appStoreUrl,
+      operatingSystem: getOperatingSystem(Boolean(app.websiteUrl)),
+      downloadUrl: app.websiteUrl ?? app.appStoreUrl,
       offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
       inLanguage: lang,
     });
@@ -318,6 +400,7 @@ function renderHtmlForRoute(templateHtml, route) {
     siteOrigin,
     hreflangConfig,
     lang,
+    appId,
     title,
     description,
     keywords,
@@ -387,7 +470,7 @@ function renderHtmlForRoute(templateHtml, route) {
   const hreflangLinks = buildHreflangLinks({
     siteOrigin,
     hreflangConfig,
-    appId: route.appId,
+    appId,
     section: route.section,
     slug,
     langs: hreflangLangs,
@@ -402,11 +485,16 @@ function renderHtmlForRoute(templateHtml, route) {
   ];
   html = replaceSection(html, MARKERS.hreflang, MARKERS.jsonLd, hreflangBlockLines.join('\n'));
 
+  // The browser bundle manages a few of these schemas itself and removes the
+  // pre-rendered ones by marker before it writes its own. Without the marker
+  // the page would end up with two SoftwareApplication entries.
   const jsonLdBlockLines = [
     `    ${MARKERS.jsonLd}`,
     ...jsonLdScripts.map((obj) => {
       const json = JSON.stringify(obj, null, 2);
-      return `    <script type="application/ld+json">\n${indent(json, 4)}\n    </script>`;
+      const marker = jsonLdMarker(obj['@type'], appId);
+      const attr = marker ? ` ${marker}="true"` : '';
+      return `    <script type="application/ld+json"${attr}>\n${indent(json, 4)}\n    </script>`;
     }),
     '',
   ];
@@ -485,7 +573,7 @@ function buildAppContent({ app, lang, pageData, longDescriptions, sectionLinks =
   })).filter((f) => f.title);
 
   const stats = pageData?.stats ?? {};
-  const rating = stats.rating ?? 4.8;
+  const rating = stats.rating;
   const ratingCount = stats.ratingCount ?? '';
   const downloads = stats.downloads ?? '';
 
@@ -496,15 +584,19 @@ function buildAppContent({ app, lang, pageData, longDescriptions, sectionLinks =
       </li>`,
   ).join('\n');
 
-  const downloadBtnText = lang === 'zh' || lang === 'zh-TW'
-    ? '在 App Store 下载'
-    : lang === 'ja'
-      ? 'App Storeでダウンロード'
-      : lang === 'ko'
-        ? 'App Store에서 다운로드'
-        : lang === 'ar'
-          ? 'تحميل من App Store'
-          : 'Download on App Store';
+  // A web product has no App Store page to point at, so the button on the
+  // pre-rendered page offers the website instead.
+  const downloadBtnText = app.websiteUrl
+    ? webVisitText(lang)
+    : lang === 'zh' || lang === 'zh-TW'
+      ? '在 App Store 下载'
+      : lang === 'ja'
+        ? 'App Storeでダウンロード'
+        : lang === 'ko'
+          ? 'App Store에서 다운로드'
+          : lang === 'ar'
+            ? 'تحميل من App Store'
+            : 'Download on App Store';
 
   // FAQ Q&A rendered as semantic <dl>/<dt>/<dd> so crawlers that do not
   // execute JavaScript can still index the questions and answers. Pairs with
@@ -561,7 +653,20 @@ function buildAppContent({ app, lang, pageData, longDescriptions, sectionLinks =
     ? `<nav class="internal-nav">${sectionNavHtml}${siblingNavHtml}</nav>`
     : '';
 
-  return `<section class="app-content"><header><h1>${escapeHtml(appName)}</h1><p>${escapeHtml(appDesc)}</p><a href="${escapeHtml(app.appStoreUrl)}" target="_blank" rel="noopener">${escapeHtml(downloadBtnText)}</a></header>${longDescHtml}<main><section class="features"><h2>Features</h2><ul>${featuresHtml}</ul></section><section class="stats"><p>Rating: ${rating}${ratingCount ? ` (${escapeHtml(ratingCount)})` : ''}</p><p>Downloads: ${escapeHtml(downloads)}</p></section>${faqHtml}${internalNavHtml}</main></section>`;
+  // Rating and download counts only exist for products in an app store. A web
+  // product has neither, and inventing them would be a false claim in the
+  // markup - so the block is left out entirely.
+  // A rating is only printed when the store actually has one. A web product
+  // has neither a rating nor a download count, and inventing numbers is
+  // exactly what Google penalises.
+  const ratingHtml = rating
+    ? `<p>Rating: ${rating}${ratingCount ? ` (${escapeHtml(ratingCount)})` : ''}</p>`
+    : '';
+  const statsHtml = (ratingHtml || downloads)
+    ? `<section class="stats">${ratingHtml}${downloads ? `<p>Downloads: ${escapeHtml(downloads)}</p>` : ''}</section>`
+    : '';
+
+  return `<section class="app-content"><header><h1>${escapeHtml(appName)}</h1><p>${escapeHtml(appDesc)}</p><a href="${escapeHtml(app.websiteUrl ?? app.appStoreUrl)}" target="_blank" rel="noopener">${escapeHtml(downloadBtnText)}</a></header>${longDescHtml}<main><section class="features"><h2>Features</h2><ul>${featuresHtml}</ul></section>${statsHtml}${faqHtml}${internalNavHtml}</main></section>`;
 }
 
 function buildHomeContent({ apps, lang }) {
@@ -578,7 +683,9 @@ function buildHomeContent({ apps, lang }) {
   const appListItems = apps.map(app => {
     const appName = app.name?.[lang] ?? app.name?.en ?? app.id;
     const appDesc = app.description?.[lang] ?? app.description?.en ?? '';
-    return `<li><a href="/${lang}/${app.id}/"><strong>${escapeHtml(appName)}</strong></a> - ${escapeHtml(appDesc)} <a href="${escapeHtml(app.appStoreUrl)}" target="_blank" rel="noopener">[${escapeHtml(downloadText)}]</a></li>`;
+    // A web product is opened, not installed: its link text says so.
+    const text = app.websiteUrl ? webVisitText(lang) : downloadText;
+    return `<li><a href="/${lang}/${app.id}/"><strong>${escapeHtml(appName)}</strong></a> - ${escapeHtml(appDesc)} <a href="${escapeHtml(app.websiteUrl ?? app.appStoreUrl)}" target="_blank" rel="noopener">[${escapeHtml(text)}]</a></li>`;
   }).join('');
 
   return `<section class="app-content"><header><h1>Appify - All-in-one App Platform</h1><p>Powerful Apps to boost your productivity.</p></header><main><section class="apps"><h2>Our Apps</h2><ul>${appListItems}</ul></section></main></section>`;
@@ -736,8 +843,8 @@ async function main() {
         url: `${siteOrigin}/${lang}/${app.id}/`,
         image: `${siteOrigin}${app.iconPath}`,
         applicationCategory: getAppCategory(app.id),
-        operatingSystem: 'iOS',
-        downloadUrl: app.appStoreUrl,
+        operatingSystem: getOperatingSystem(Boolean(app.websiteUrl)),
+        downloadUrl: app.websiteUrl ?? app.appStoreUrl,
         offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
         inLanguage: lang,
       })),
@@ -830,6 +937,7 @@ async function main() {
             name: appName,
             description: appDesc,
             appStoreUrl: app.appStoreUrl,
+            websiteUrl: app.websiteUrl,
             ogImage,
           },
           pageData: { faqs: localizedFaqs },

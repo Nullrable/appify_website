@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { hreflangConfig, seoKeywords } from "../data/seo";
+import { appCategory, appOperatingSystem } from "../data/appSchema";
 
 // Canonical production origin. Deriving from hreflangConfig (instead of
 // window.location.origin) keeps canonical/hreflang URLs stable on preview
@@ -85,7 +86,9 @@ interface SEOProps {
   appId?: string;
   appName?: string;
   appStoreUrl?: string;
-  faqs?: Array<{ question: string; answer: string }>;
+  // Set for products that run in the browser: the schema then describes a web
+  // application instead of an iOS one.
+  websiteUrl?: string;
   noIndex?: boolean;
   // Canonical override: absolute external URL, or a site path like
   // "/en/appId/terms/". Used when the page canonicalizes elsewhere (English
@@ -105,7 +108,7 @@ export default function SEO({
   appId,
   appName,
   appStoreUrl,
-  faqs,
+  websiteUrl,
   noIndex = false,
   canonicalUrl,
   hreflangLangs,
@@ -268,11 +271,12 @@ export default function SEO({
         "@type": "SoftwareApplication",
         name: appName || title.replace(/\s+-\s+Appify$/, ""),
         description: description,
-        url: canonicalUrl,
+        url: canonicalHref,
         image: ogImage,
-        applicationCategory: "ProductivityApplication",
-        operatingSystem: "iOS",
+        applicationCategory: appCategory(appId),
+        operatingSystem: appOperatingSystem(Boolean(websiteUrl)),
         ...(appStoreUrl ? { downloadUrl: appStoreUrl } : {}),
+        offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
         inLanguage: lang,
       });
       document.head.appendChild(appSchema);
@@ -324,7 +328,7 @@ export default function SEO({
     appId,
     appName,
     appStoreUrl,
-    faqs,
+    websiteUrl,
     noIndex,
     canonicalUrl,
     hreflangLangs,
